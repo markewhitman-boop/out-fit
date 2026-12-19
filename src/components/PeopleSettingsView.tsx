@@ -11,6 +11,8 @@ import {
   X,
   Archive,
   Settings,
+  Smartphone,
+  Share2,
 } from "lucide-react";
 import {
   FIT_PRESETS,
@@ -31,6 +33,7 @@ interface PeopleSettingsViewProps {
   storageLocations: string[];
   onRefresh: () => Promise<void>;
   onAddStorageLocation: (loc: string) => Promise<void>;
+  onOpenInstallShare: () => void;
 }
 
 export function PeopleSettingsView({
@@ -41,6 +44,7 @@ export function PeopleSettingsView({
   storageLocations,
   onRefresh,
   onAddStorageLocation,
+  onOpenInstallShare,
 }: PeopleSettingsViewProps) {
   const activePeople = people.filter((p) => !p.archived);
 
@@ -290,6 +294,36 @@ export function PeopleSettingsView({
               ))}
             </div>
           )}
+        </section>
+
+        {/* iPhone Home Screen & Share Link Card */}
+        <section className="rounded-3xl border border-[#E8E2D9] bg-white p-4 shadow-xs">
+          <div className="flex items-center gap-3.5">
+            <img
+              src="./apple-touch-icon.png"
+              alt="Out·Fit iPhone Icon"
+              className="h-14 w-14 shrink-0 rounded-2xl shadow-sm border border-black/10"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <Smartphone className="h-4 w-4 text-[#9A4A24]" />
+                <h2 className="font-editorial text-lg text-[#1C1917]">
+                  iPhone Home Screen &amp; Share Link
+                </h2>
+              </div>
+              <p className="mt-0.5 text-xs text-[#6B645C]">
+                Share the branded link, scan the QR code, or add Out·Fit with its icon to your iPhone Home Screen.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenInstallShare}
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#9A4A24] py-2.5 text-xs font-semibold text-white active:scale-[0.99]"
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            Open Share Link, QR Code &amp; Install Guide
+          </button>
         </section>
 
         {/* Storage Locations Manager */}

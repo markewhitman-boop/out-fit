@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Shirt, Sparkles, Lock, Mail, ArrowRight } from "lucide-react";
+import { Sparkles, Lock, Mail, ArrowRight, Smartphone } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { InstallShareModal } from "./InstallShareModal";
 
 export function AuthGate() {
   const [mode, setMode] = useState<"signin" | "signup" | "magic">("signin");
@@ -8,6 +9,7 @@ export function AuthGate() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: "error" | "success"; text: string } | null>(null);
+  const [installOpen, setInstallOpen] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -53,9 +55,11 @@ export function AuthGate() {
     <div className="min-h-screen bg-[#FAF8F5] flex flex-col items-center justify-center px-5 py-10">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#1C1917] text-[#FAF8F5] shadow-sm">
-            <Shirt className="h-7 w-7" />
-          </div>
+          <img
+            src="./apple-touch-icon.png"
+            alt="Out·Fit App Icon"
+            className="mx-auto mb-4 h-16 w-16 rounded-2xl shadow-md border border-black/10"
+          />
           <h1 className="font-editorial text-3xl tracking-tight text-[#1C1917]">Out·Fit</h1>
           <p className="mt-1.5 text-sm text-[#6B645C]">
             Personal wardrobe archive & photorealistic try-on studio
@@ -161,11 +165,23 @@ export function AuthGate() {
           </form>
         </div>
 
-        <div className="mt-6 flex items-center justify-center gap-2 text-xs text-[#8C8378]">
-          <Sparkles className="h-3.5 w-3.5 text-[#9A4A24]" />
-          <span>Private per-user closet on Supabase · Gemini Vision & Nano Banana 3</span>
+        <div className="mt-5 flex flex-col items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setInstallOpen(true)}
+            className="inline-flex items-center gap-2 rounded-full border border-[#E2DAD0] bg-white px-4 py-2 text-xs font-medium text-[#1C1917] shadow-xs active:scale-[0.98]"
+          >
+            <Smartphone className="h-3.5 w-3.5 text-[#9A4A24]" />
+            Add to iPhone Home Screen &amp; Share Link
+          </button>
+          <div className="flex items-center justify-center gap-2 text-xs text-[#8C8378]">
+            <Sparkles className="h-3.5 w-3.5 text-[#9A4A24]" />
+            <span>Private per-user closet on Supabase · Gemini Vision &amp; Nano Banana 3</span>
+          </div>
         </div>
       </div>
+
+      <InstallShareModal open={installOpen} onClose={() => setInstallOpen(false)} />
     </div>
   );
 }

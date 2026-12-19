@@ -17,6 +17,7 @@ import { ClosetView } from "./components/ClosetView";
 import { StudioView, type StudioSeed } from "./components/StudioView";
 import { LooksView } from "./components/LooksView";
 import { PeopleSettingsView } from "./components/PeopleSettingsView";
+import { InstallShareModal } from "./components/InstallShareModal";
 
 type TabId = "closet" | "studio" | "looks" | "people";
 
@@ -32,6 +33,7 @@ export function App() {
   const [renders, setRenders] = useState<OutfitRender[]>([]);
   const [loadingData, setLoadingData] = useState(false);
   const [studioSeed, setStudioSeed] = useState<StudioSeed | null>(null);
+  const [installModalOpen, setInstallModalOpen] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -160,6 +162,7 @@ export function App() {
             storageLocations={storageLocations}
             onRefresh={refreshAll}
             onAddStorageLocation={handleAddStorageLocation}
+            onOpenInstallShare={() => setInstallModalOpen(true)}
             onStyleGarment={(garmentId) => {
               setStudioSeed({ anchorGarmentId: garmentId });
               setTab("studio");
@@ -206,9 +209,15 @@ export function App() {
             storageLocations={storageLocations}
             onRefresh={refreshAll}
             onAddStorageLocation={handleAddStorageLocation}
+            onOpenInstallShare={() => setInstallModalOpen(true)}
           />
         )}
       </main>
+
+      <InstallShareModal
+        open={installModalOpen}
+        onClose={() => setInstallModalOpen(false)}
+      />
 
       {/* Bottom Mobile Navigation Bar */}
       <nav

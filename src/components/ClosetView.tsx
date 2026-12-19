@@ -16,6 +16,7 @@ import {
   ChevronDown,
   ChevronUp,
   Plus,
+  Share2,
 } from "lucide-react";
 import {
   AVAILABILITY_OPTIONS,
@@ -41,6 +42,7 @@ interface ClosetViewProps {
   onRefresh: () => Promise<void>;
   onStyleGarment: (garmentId: string) => void;
   onAddStorageLocation: (loc: string) => Promise<void>;
+  onOpenInstallShare: () => void;
 }
 
 export function ClosetView({
@@ -51,6 +53,7 @@ export function ClosetView({
   onRefresh,
   onStyleGarment,
   onAddStorageLocation,
+  onOpenInstallShare,
 }: ClosetViewProps) {
   const [search, setSearch] = useState("");
   const [showFilters, setShowFilters] = useState(false);
@@ -342,14 +345,25 @@ export function ClosetView({
                 {filterStorage !== "all" ? ` in ${filterStorage}` : ""}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={openAddSheet}
-              className="flex items-center gap-2 rounded-full bg-[#1C1917] px-4 py-2.5 text-sm font-medium text-[#FAF8F5] shadow-sm active:scale-[0.98] transition"
-            >
-              <Camera className="h-4 w-4" />
-              <span>Add Piece</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onOpenInstallShare}
+                aria-label="Share link or add to iPhone Home Screen"
+                title="Share / Add to iPhone Home Screen"
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E2DAD0] bg-white text-[#1C1917] shadow-xs active:scale-[0.97] transition"
+              >
+                <Share2 className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={openAddSheet}
+                className="flex items-center gap-2 rounded-full bg-[#1C1917] px-4 py-2.5 text-sm font-medium text-[#FAF8F5] shadow-sm active:scale-[0.98] transition"
+              >
+                <Camera className="h-4 w-4" />
+                <span>Add Piece</span>
+              </button>
+            </div>
           </div>
 
           {/* Search & Filter Toggle */}
