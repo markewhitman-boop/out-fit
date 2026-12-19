@@ -1,0 +1,17 @@
+{
+  "name": "Out-Fit — Wardrobe & Try-On Studio",
+  "short_name": "Out-Fit",
+  "description": "Catalog your wardrobe, track storage locations, generate occasion outfits, and preview photorealistic virtual try-ons.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#FAF8F5",
+  "theme_color": "#FAF8F5",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

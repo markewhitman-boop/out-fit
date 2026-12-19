@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#1C1917"/>
+  <rect x="28" y="28" width="456" height="456" rx="88" fill="none" stroke="#D6C7B2" stroke-opacity="0.25" stroke-width="6"/>
+  <path d="M256 122c-22 0-40 16-40 36 0 13 8 24 20 30l20 12 118 70c22 13 13 46-13 46H151c-26 0-35-33-13-46l118-70" fill="none" stroke="#FAF8F5" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="256" cy="144" r="10" fill="#C26D3D"/>
+  <text x="256" y="408" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="68" letter-spacing="8" fill="#FAF8F5">OUT·FIT</text>
+</svg>
