@@ -1,4 +1,4 @@
-# Out-Fit — Personal Wardrobe & Photorealistic Try-On Studio
+# My·Fit — Personal Wardrobe & Photorealistic Try-On Studio
 
 Mobile-first iPhone web app for cataloging clothing, tracking exact storage locations (Closet, Attic, Dresser, etc.), recommending occasion-based outfits from what you actually own, and generating photorealistic virtual try-on renders of yourself or others.
 

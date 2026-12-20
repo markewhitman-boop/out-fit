@@ -114,11 +114,11 @@ export function AuthGate() {
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
           <img
-            src="./apple-touch-icon.png"
-            alt="Out·Fit App Icon"
+            src="./apple-touch-icon.png?v=myfit"
+            alt="My·Fit App Icon"
             className="mx-auto mb-4 h-16 w-16 rounded-2xl shadow-md border border-black/10"
           />
-          <h1 className="font-editorial text-3xl tracking-tight text-[#1C1917]">Out·Fit</h1>
+          <h1 className="font-editorial text-3xl tracking-tight text-[#1C1917]">My·Fit</h1>
           <p className="mt-1.5 text-sm text-[#6B645C]">
             Personal wardrobe archive &amp; photorealistic try-on studio
           </p>

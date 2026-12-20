@@ -132,7 +132,7 @@ export function App() {
   if (!authReady) {
     return (
       <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center">
-        <div className="font-editorial text-2xl text-[#1C1917] animate-pulse">Out·Fit</div>
+        <div className="font-editorial text-2xl text-[#1C1917] animate-pulse">My·Fit</div>
       </div>
     );
   }

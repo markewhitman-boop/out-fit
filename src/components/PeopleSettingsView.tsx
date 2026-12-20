@@ -336,8 +336,8 @@ export function PeopleSettingsView({
         <section className="rounded-3xl border border-[#E8E2D9] bg-white p-4 shadow-xs">
           <div className="flex items-center gap-3.5">
             <img
-              src="./apple-touch-icon.png"
-              alt="Out·Fit iPhone Icon"
+              src="./apple-touch-icon.png?v=myfit"
+              alt="My·Fit iPhone Icon"
               className="h-14 w-14 shrink-0 rounded-2xl shadow-sm border border-black/10"
             />
             <div className="min-w-0 flex-1">
@@ -348,7 +348,7 @@ export function PeopleSettingsView({
                 </h2>
               </div>
               <p className="mt-0.5 text-xs text-[#6B645C]">
-                Share the branded link, scan the QR code, or add Out·Fit with its icon to your iPhone Home Screen.
+                Share the branded link, scan the QR code, or add My·Fit with its icon to your iPhone Home Screen.
               </p>
             </div>
           </div>
@@ -489,7 +489,7 @@ export function PeopleSettingsView({
                 className="rounded-2xl border border-[#EFEAE2] bg-[#FAF8F5] p-3 space-y-2.5"
               >
                 <p className="text-[11px] text-[#6B645C]">
-                  Set a password for <strong>{userEmail}</strong> so you can sign straight into the Out·Fit icon on your iPhone Home Screen without needing Magic Links.
+                  Set a password for <strong>{userEmail}</strong> so you can sign straight into the My·Fit icon on your iPhone Home Screen without needing Magic Links.
                 </p>
                 <div className="flex gap-2">
                   <input

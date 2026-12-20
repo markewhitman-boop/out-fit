@@ -41,8 +41,8 @@ export function InstallShareModal({ open, onClose }: InstallShareModalProps) {
     if (navigator.share) {
       try {
         await navigator.share({
-          title: "Out·Fit — Wardrobe & Try-On Studio",
-          text: "Open Out·Fit in Safari and tap Add to Home Screen.",
+          title: "My·Fit — Wardrobe & Try-On Studio",
+          text: "Open My·Fit in Safari and tap Add to Home Screen.",
           url: APP_PUBLIC_URL,
         });
         return;
@@ -60,7 +60,7 @@ export function InstallShareModal({ open, onClose }: InstallShareModalProps) {
         <div className="flex items-center justify-between border-b border-[#E8E2D9] pb-3">
           <div className="flex items-center gap-2">
             <Smartphone className="h-4 w-4 text-[#9A4A24]" />
-            <h2 className="font-editorial text-xl text-[#1C1917]">Save &amp; Share Out·Fit</h2>
+            <h2 className="font-editorial text-xl text-[#1C1917]">Save &amp; Share My·Fit</h2>
           </div>
           <button
             type="button"
@@ -76,18 +76,18 @@ export function InstallShareModal({ open, onClose }: InstallShareModalProps) {
         <div className="flex items-center gap-4 rounded-2xl border border-[#E8E2D9] bg-white p-4">
           <div className="flex flex-col items-center shrink-0">
             <img
-              src="./apple-touch-icon.png"
-              alt="Out·Fit iPhone App Icon"
+              src="./apple-touch-icon.png?v=myfit"
+              alt="My·Fit iPhone App Icon"
               className="h-16 w-16 rounded-[15px] shadow-md border border-black/10"
             />
-            <span className="mt-1 text-[10px] font-medium text-[#4A443E]">Out·Fit</span>
+            <span className="mt-1 text-[10px] font-medium text-[#4A443E]">My·Fit</span>
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold text-[#1C1917]">
               iPhone Home Screen Icon Ready
             </div>
             <p className="mt-0.5 text-xs text-[#6B645C] leading-relaxed">
-              Sharing this link via iMessage or AirDrop shows the Out·Fit card, and saving it in Safari adds this crisp app icon.
+              Sharing this link via iMessage or AirDrop shows the My·Fit card, and saving it in Safari adds this crisp app icon.
             </p>
             {standalone && (
               <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-medium text-emerald-800">
@@ -181,12 +181,12 @@ export function InstallShareModal({ open, onClose }: InstallShareModalProps) {
               <div className="rounded-2xl border border-[#EFEAE2] bg-white p-3 shadow-xs">
                 <img
                   src="./qr-outfit.svg"
-                  alt="QR code to open Out·Fit on iPhone"
+                  alt="QR code to open My·Fit on iPhone"
                   className="h-44 w-44"
                 />
               </div>
               <p className="mt-2 text-[11px] text-[#8C8378] text-center">
-                Point your iPhone camera here to open Out·Fit in Safari
+                Point your iPhone camera here to open My·Fit in Safari
               </p>
             </div>
           )}
