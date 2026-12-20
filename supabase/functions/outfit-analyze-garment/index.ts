@@ -89,18 +89,26 @@ const ANALYSIS_SCHEMA = {
       type: "string",
       description: "Observed cut/fit (e.g. 'Tailored', 'Slim', 'Regular', 'Relaxed', 'Oversized', 'Tapered').",
     },
+    size_label: {
+      type: "string",
+      description: "Exact garment size if printed on a tag/label (e.g. 'XL', '16.5 34/35', '38x30', '10.5'); otherwise empty string.",
+    },
     brand: {
       type: "string",
-      description: "Brand/maker if visible on label, logo, buttons, or distinctive signature; otherwise empty string.",
+      description: "Brand/maker read from neck/care tag, logo, buttons, or distinctive signature; otherwise empty string.",
     },
     brand_confidence: {
       type: "string",
       enum: ["high", "medium", "guessed", "unknown"],
-      description: "Confidence in brand identification.",
+      description: "Confidence in brand identification ('high' when clearly read from a label/tag).",
     },
     fabric: {
       type: "string",
-      description: "Best visual estimate of fabric/material (e.g. 'Brushed Cotton Twill', 'Merino Wool', 'Linen Blend').",
+      description: "Exact fiber composition from care tag if provided (e.g. '98% Cotton, 2% Elastane'), otherwise best visual estimate.",
+    },
+    care_instructions: {
+      type: "string",
+      description: "Concise plain-English care instructions read from the care tag/symbols (e.g. 'Machine wash cold gentle, hang dry, warm iron' or 'Dry clean only'); empty string if no care tag provided or unreadable.",
     },
     seasons: {
       type: "array",
@@ -145,9 +153,11 @@ const ANALYSIS_SCHEMA = {
     "style_tags",
     "formality",
     "fit",
+    "size_label",
     "brand",
     "brand_confidence",
     "fabric",
+    "care_instructions",
     "seasons",
     "occasions",
     "photo_source_type",
@@ -214,22 +224,44 @@ Deno.serve(async (req: Request) => {
 
     const validOtherIds = new Set(existingList.map((x) => x.id));
 
-    // Download garment photo from private Storage
+    // Download main garment photo + up to 4 optional tag/label photos from private Storage
     const image = await downloadStorageAsBase64(storageAdmin, "outfit-media", garment.photo_path);
+    const tagPaths: string[] = Array.isArray(garment.tag_photo_paths)
+      ? garment.tag_photo_paths.filter((p: unknown): p is string => typeof p === "string" && p.length > 0).slice(0, 4)
+      : [];
+
+    const tagImages: Array<{ data: string; mime_type: string }> = [];
+    for (const tp of tagPaths) {
+      try {
+        const ti = await downloadStorageAsBase64(storageAdmin, "outfit-media", tp);
+        tagImages.push(ti);
+      } catch (e) {
+        console.error(`[outfit-analyze-garment] Could not load tag photo ${tp}:`, e);
+      }
+    }
 
     const hintText = captureHint || garment.capture_hint || "";
     const prompt = [
       "You are an expert wardrobe archivist, menswear/womenswear stylist, and apparel construction specialist.",
       "Analyze the photographed clothing item with extreme accuracy.",
+      tagImages.length > 0
+        ? `IMAGE MANIFEST: Image 1 is the main photograph of the garment. Images 2 through ${tagImages.length + 1} are close-up photos of the garment's TAGS / LABELS (neck brand label, size tag, fabric content, and care instructions/symbols). Read ALL text and laundry care symbols from the tag photos carefully to populate exact brand (set brand_confidence='high' if printed on tag), exact size_label, exact fabric percentages, and clear plain-English care_instructions.`
+        : "Only the main garment photo is provided (no separate tag photos). If no care label is visible, leave care_instructions and size_label empty unless clearly legible.",
       hintText
         ? `IMPORTANT USER FOCUS HINT: "${hintText}". Focus your evaluation strictly on that target garment and ignore any other items or people in the photo.`
         : "If a person is wearing multiple items in this photo, identify the primary featured garment (or note it clearly).",
-      "Inspect closely for brand clues: visible neck tags, chest logos, embroidery, hardware engravings, distinctive stitching, or silhouette signatures. Never fabricate a brand name if there is no real visual clue — leave brand empty and set brand_confidence to 'unknown'.",
+      "Inspect closely for brand clues: visible neck tags, care labels, chest logos, embroidery, hardware engravings, distinctive stitching, or silhouette signatures. Never fabricate a brand name if there is no real visual clue — leave brand empty and set brand_confidence to 'unknown'.",
       "For ai_summary, describe exact physical details (fabric texture, collar/lapel/neckline, cuffs, buttons/zippers, drape, hem length) so a virtual try-on renderer can reproduce this exact garment faithfully.",
       existingList.length > 0
         ? `EXISTING WARDROBE ITEMS (select up to 5 compatible UUIDs for wardrobe_match_ids from ONLY this list):\n${JSON.stringify(existingList)}`
         : "EXISTING WARDROBE ITEMS: None yet (return empty array for wardrobe_match_ids and empty string for wardrobe_match_notes).",
     ].join("\n\n");
+
+    const inputBlocks: Array<Record<string, unknown>> = [
+      { type: "text", text: prompt },
+      { type: "image", mime_type: image.mime_type, data: image.data },
+      ...tagImages.map((ti) => ({ type: "image", mime_type: ti.mime_type, data: ti.data })),
+    ];
 
     const { interaction, modelUsed } = await callGeminiWithFallback(
       VISION_MODELS,
@@ -237,10 +269,7 @@ Deno.serve(async (req: Request) => {
         model,
         store: false,
         generation_config: { thinking_level: "low" },
-        input: [
-          { type: "text", text: prompt },
-          { type: "image", mime_type: image.mime_type, data: image.data },
-        ],
+        input: inputBlocks,
         response_format: {
           type: "text",
           mime_type: "application/json",
@@ -283,10 +312,18 @@ Deno.serve(async (req: Request) => {
       style_tags: Array.isArray(parsed.style_tags) ? parsed.style_tags.slice(0, 8) : [],
       formality: safeFormality,
       fit: (parsed.fit as string) || null,
+      size_label:
+        (typeof parsed.size_label === "string" && parsed.size_label.trim())
+          ? parsed.size_label.trim()
+          : (garment.size_label || null),
       brand: garment.brand_confidence === "user_verified" ? garment.brand : ((parsed.brand as string) || null),
       brand_confidence:
         garment.brand_confidence === "user_verified" ? "user_verified" : safeBrandConfidence,
       fabric: (parsed.fabric as string) || null,
+      care_instructions:
+        (typeof parsed.care_instructions === "string" && parsed.care_instructions.trim())
+          ? parsed.care_instructions.trim()
+          : (garment.care_instructions || null),
       seasons: Array.isArray(parsed.seasons) && parsed.seasons.length > 0
         ? parsed.seasons
         : ["spring", "summer", "fall", "winter"],

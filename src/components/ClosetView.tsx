@@ -33,6 +33,7 @@ import {
 import { invokeOutfitFunction, supabase, uploadOutfitMedia } from "../lib/supabase";
 import { prepareUploadImage } from "../lib/imageUtils";
 import { MediaImage } from "./MediaImage";
+import { ZoomLightbox } from "./ZoomLightbox";
 
 interface ClosetViewProps {
   userId: string;
@@ -66,6 +67,7 @@ export function ClosetView({
   const [addOpen, setAddOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [addTagFiles, setAddTagFiles] = useState<Array<{ file: File; preview: string }>>([]);
   const [addStorage, setAddStorage] = useState(storageLocations[0] || "Master Closet");
   const [addSublocation, setAddSublocation] = useState("");
   const [addSourceType, setAddSourceType] = useState<PhotoSourceType>("hanger");
@@ -79,15 +81,21 @@ export function ClosetView({
   const [activeGarmentId, setActiveGarmentId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [reanalyzing, setReanalyzing] = useState(false);
+  const [uploadingTag, setUploadingTag] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [customLocDraft, setCustomLocDraft] = useState("");
+  const [zoomTag, setZoomTag] = useState<{ path: string; title: string } | null>(null);
 
   // Edit form state
   const [editDraft, setEditDraft] = useState<Partial<Garment>>({});
 
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const libraryInputRef = useRef<HTMLInputElement>(null);
+  const addTagCameraRef = useRef<HTMLInputElement>(null);
+  const addTagLibraryRef = useRef<HTMLInputElement>(null);
+  const detailTagCameraRef = useRef<HTMLInputElement>(null);
+  const detailTagLibraryRef = useRef<HTMLInputElement>(null);
 
   const garmentById = useMemo(() => new Map(garments.map((g) => [g.id, g])), [garments]);
 
@@ -134,8 +142,11 @@ export function ClosetView({
   }, [garments]);
 
   function openAddSheet() {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    for (const t of addTagFiles) URL.revokeObjectURL(t.preview);
     setSelectedFile(null);
     setPreviewUrl(null);
+    setAddTagFiles([]);
     setAddStorage(storageLocations[0] || "Master Closet");
     setAddSublocation("");
     setAddSourceType("hanger");
@@ -144,6 +155,24 @@ export function ClosetView({
     setUploadError(null);
     setUploadStage("");
     setAddOpen(true);
+  }
+
+  function handlePickTagFiles(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const incoming = Array.from(files).slice(0, Math.max(0, 4 - addTagFiles.length));
+    if (incoming.length === 0) return;
+    setAddTagFiles((prev) => [
+      ...prev,
+      ...incoming.map((file) => ({ file, preview: URL.createObjectURL(file) })),
+    ]);
+  }
+
+  function removeAddTagFile(idx: number) {
+    setAddTagFiles((prev) => {
+      const target = prev[idx];
+      if (target) URL.revokeObjectURL(target.preview);
+      return prev.filter((_, i) => i !== idx);
+    });
   }
 
   function handlePickFile(file: File | undefined) {
@@ -166,7 +195,7 @@ export function ClosetView({
       const prepared = await prepareUploadImage(selectedFile, 1600, 0.88);
       const garmentId = crypto.randomUUID();
 
-      setUploadStage("Uploading to private storage...");
+      setUploadStage("Uploading garment photo...");
       const uploaded = await uploadOutfitMedia({
         blob: prepared.blob,
         contentType: prepared.contentType,
@@ -176,6 +205,21 @@ export function ClosetView({
       });
       const photoPath = uploaded.path;
 
+      const tagPhotoPaths: string[] = [];
+      for (let i = 0; i < addTagFiles.length; i++) {
+        setUploadStage(`Uploading tag photo ${i + 1} of ${addTagFiles.length}...`);
+        const prepTag = await prepareUploadImage(addTagFiles[i].file, 1600, 0.9);
+        const upTag = await uploadOutfitMedia({
+          blob: prepTag.blob,
+          contentType: prepTag.contentType,
+          ext: prepTag.ext,
+          folder: "garments",
+          entityId: garmentId,
+          prefix: "tag",
+        });
+        tagPhotoPaths.push(upTag.path);
+      }
+
       setUploadStage("Saving wardrobe record...");
       const { error: insErr } = await supabase.from("garments").insert({
         id: garmentId,
@@ -183,6 +227,7 @@ export function ClosetView({
         owner_person_id: addOwnerId || null,
         title: "Analyzing garment...",
         photo_path: photoPath,
+        tag_photo_paths: tagPhotoPaths,
         photo_source_type: addSourceType,
         capture_hint: addHint.trim() || null,
         storage_location: addStorage,
@@ -191,7 +236,11 @@ export function ClosetView({
       });
       if (insErr) throw insErr;
 
-      setUploadStage("AI evaluating color, style, fit, maker & pairings...");
+      setUploadStage(
+        tagPhotoPaths.length > 0
+          ? "AI reading tags, care instructions, size, brand & pairings..."
+          : "AI evaluating color, style, fit, maker & pairings...",
+      );
       await invokeOutfitFunction("outfit-analyze-garment", {
         garment_id: garmentId,
         capture_hint: addHint.trim() || undefined,
@@ -220,6 +269,7 @@ export function ClosetView({
       size_label: g.size_label || "",
       brand: g.brand || "",
       fabric: g.fabric || "",
+      care_instructions: g.care_instructions || "",
       formality: g.formality,
       photo_source_type: g.photo_source_type,
       capture_hint: g.capture_hint || "",
@@ -257,6 +307,7 @@ export function ClosetView({
               : "unknown"
             : activeGarment.brand_confidence,
           fabric: editDraft.fabric?.trim() || null,
+          care_instructions: editDraft.care_instructions?.trim() || null,
           formality: editDraft.formality as GarmentFormality,
           photo_source_type: editDraft.photo_source_type as PhotoSourceType,
           capture_hint: editDraft.capture_hint?.trim() || null,
@@ -311,6 +362,63 @@ export function ClosetView({
     } finally {
       setReanalyzing(false);
     }
+  }
+
+  async function handleAddDetailTagPhotos(g: Garment, files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const existing = g.tag_photo_paths ?? [];
+    const remaining = Math.max(0, 4 - existing.length);
+    if (remaining === 0) {
+      setDetailError("Up to 4 tag photos are supported per garment.");
+      return;
+    }
+    const chosen = Array.from(files).slice(0, remaining);
+    setUploadingTag(true);
+    setDetailError(null);
+    try {
+      const addedPaths: string[] = [];
+      for (const file of chosen) {
+        const prepared = await prepareUploadImage(file, 1600, 0.9);
+        const uploaded = await uploadOutfitMedia({
+          blob: prepared.blob,
+          contentType: prepared.contentType,
+          ext: prepared.ext,
+          folder: "garments",
+          entityId: g.id,
+          prefix: "tag",
+        });
+        addedPaths.push(uploaded.path);
+      }
+
+      const nextPaths = [...existing, ...addedPaths];
+      const { error: upErr } = await supabase
+        .from("garments")
+        .update({ tag_photo_paths: nextPaths })
+        .eq("id", g.id);
+      if (upErr) throw upErr;
+
+      // Immediately re-evaluate with the newly added tag photo(s) to extract brand, size, fabric & care
+      setReanalyzing(true);
+      await invokeOutfitFunction("outfit-analyze-garment", {
+        garment_id: g.id,
+        capture_hint: g.capture_hint || undefined,
+      });
+      await onRefresh();
+    } catch (err) {
+      setDetailError(err instanceof Error ? err.message : "Could not add tag photo");
+    } finally {
+      setUploadingTag(false);
+      setReanalyzing(false);
+    }
+  }
+
+  async function handleRemoveTagPhoto(g: Garment, pathToRemove: string) {
+    const nextPaths = (g.tag_photo_paths ?? []).filter((p) => p !== pathToRemove);
+    const { error } = await supabase
+      .from("garments")
+      .update({ tag_photo_paths: nextPaths })
+      .eq("id", g.id);
+    if (!error) await onRefresh();
   }
 
   async function handleArchive(g: Garment) {
@@ -607,6 +715,28 @@ export function ClosetView({
               className="hidden"
               onChange={(e) => handlePickFile(e.target.files?.[0])}
             />
+            <input
+              ref={addTagCameraRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              onChange={(e) => {
+                handlePickTagFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <input
+              ref={addTagLibraryRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                handlePickTagFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
 
             <div className="mt-4">
               {previewUrl ? (
@@ -651,6 +781,69 @@ export function ClosetView({
             </div>
 
             <div className="mt-4 space-y-3.5">
+              {/* Optional Clothing Tag / Care Label Photos */}
+              <div className="rounded-2xl border border-[#E8E2D9] bg-white p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1C1917]">
+                      <Tag className="h-3.5 w-3.5 text-[#9A4A24]" />
+                      Tag &amp; Care Label Photos (Optional)
+                    </div>
+                    <p className="text-[11px] text-[#8C8378]">
+                      Snap neck brand tag or care label so AI reads exact brand, size, fabric % &amp; wash care
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-[10px] font-medium text-[#8C8378]">
+                    {addTagFiles.length}/4
+                  </span>
+                </div>
+
+                {addTagFiles.length > 0 && (
+                  <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+                    {addTagFiles.map((t, idx) => (
+                      <div
+                        key={t.preview}
+                        className="relative h-18 w-18 shrink-0 overflow-hidden rounded-xl border border-[#E2DAD0] bg-[#FAF8F5]"
+                      >
+                        <img src={t.preview} alt={`Tag ${idx + 1}`} className="h-full w-full object-cover" />
+                        <button
+                          type="button"
+                          disabled={uploading}
+                          onClick={() => removeAddTagFile(idx)}
+                          aria-label="Remove tag photo"
+                          className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#1C1917]/80 text-white"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {addTagFiles.length < 4 && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={uploading}
+                      onClick={() => addTagCameraRef.current?.click()}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-[#E2DAD0] bg-[#FAF8F5] py-2 text-xs font-medium text-[#1C1917]"
+                    >
+                      <Camera className="h-3.5 w-3.5 text-[#9A4A24]" />
+                      Snap Tag Photo
+                    </button>
+                    <button
+                      type="button"
+                      disabled={uploading}
+                      onClick={() => addTagLibraryRef.current?.click()}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-[#E2DAD0] bg-[#FAF8F5] py-2 text-xs font-medium text-[#1C1917]"
+                    >
+                      <ImageIcon className="h-3.5 w-3.5 text-[#9A4A24]" />
+                      Tag From Photos
+                    </button>
+                  </div>
+                )}
+              </div>
+
               {/* Photo Source Type */}
               <div>
                 <label className="block text-xs font-medium text-[#6B645C] mb-1.5">
@@ -914,6 +1107,113 @@ export function ClosetView({
                     </div>
                   </div>
 
+                  {/* Care Instructions & Tag / Label Photos */}
+                  <div className="rounded-2xl border border-[#E8E2D9] bg-white p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#6B645C]">
+                        <Tag className="h-3.5 w-3.5 text-[#9A4A24]" />
+                        Tags, Sizing &amp; Care Instructions
+                      </h3>
+                      <span className="text-[11px] text-[#8C8378]">
+                        {(activeGarment.tag_photo_paths ?? []).length}/4 tag photos
+                      </span>
+                    </div>
+
+                    {activeGarment.care_instructions ? (
+                      <div className="rounded-xl bg-[#FAF8F5] border border-[#EFEAE2] px-3 py-2.5 text-xs leading-relaxed text-[#2F2B27]">
+                        <span className="font-semibold text-[#1C1917]">Care: </span>
+                        {activeGarment.care_instructions}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[#8C8378]">
+                        No care instructions saved yet—snap the neck or inside care tag to auto-fill brand, size, fabric %, and wash care.
+                      </p>
+                    )}
+
+                    <input
+                      ref={detailTagCameraRef}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="hidden"
+                      onChange={(e) => {
+                        handleAddDetailTagPhotos(activeGarment, e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                    <input
+                      ref={detailTagLibraryRef}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => {
+                        handleAddDetailTagPhotos(activeGarment, e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+
+                    {(activeGarment.tag_photo_paths ?? []).length > 0 && (
+                      <div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">
+                        {(activeGarment.tag_photo_paths ?? []).map((tp, idx) => (
+                          <div
+                            key={tp}
+                            className="relative h-22 w-22 shrink-0 overflow-hidden rounded-xl border border-[#E2DAD0] bg-[#FAF8F5]"
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setZoomTag({
+                                  path: tp,
+                                  title: `${activeGarment.title} — Tag ${idx + 1}`,
+                                })
+                              }
+                              className="h-full w-full block cursor-zoom-in"
+                              aria-label={`Zoom tag photo ${idx + 1}`}
+                            >
+                              <MediaImage
+                                path={tp}
+                                alt={`Tag ${idx + 1}`}
+                                className="h-full w-full object-cover"
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveTagPhoto(activeGarment, tp)}
+                              aria-label="Remove tag photo"
+                              className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#1C1917]/80 text-white"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {(activeGarment.tag_photo_paths ?? []).length < 4 && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          disabled={uploadingTag || reanalyzing}
+                          onClick={() => detailTagCameraRef.current?.click()}
+                          className="flex items-center justify-center gap-1.5 rounded-xl border border-[#E2DAD0] bg-[#FAF8F5] py-2 text-xs font-medium text-[#1C1917] disabled:opacity-50"
+                        >
+                          <Camera className="h-3.5 w-3.5 text-[#9A4A24]" />
+                          {uploadingTag ? "Uploading..." : "Snap Tag Photo"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={uploadingTag || reanalyzing}
+                          onClick={() => detailTagLibraryRef.current?.click()}
+                          className="flex items-center justify-center gap-1.5 rounded-xl border border-[#E2DAD0] bg-[#FAF8F5] py-2 text-xs font-medium text-[#1C1917] disabled:opacity-50"
+                        >
+                          <ImageIcon className="h-3.5 w-3.5 text-[#9A4A24]" />
+                          {uploadingTag ? "Uploading..." : "Tag From Photos"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Best Pairings */}
                   {(activeGarment.best_pairings_general || activeGarment.wardrobe_match_notes) && (
                     <div className="rounded-2xl border border-[#E8E2D9] bg-white p-4 space-y-3">
@@ -1166,6 +1466,18 @@ export function ClosetView({
                     </button>
                   </div>
 
+                  <Field label="Care Instructions">
+                    <textarea
+                      rows={2}
+                      value={editDraft.care_instructions ?? ""}
+                      onChange={(e) =>
+                        setEditDraft({ ...editDraft, care_instructions: e.target.value })
+                      }
+                      placeholder="e.g. Machine wash cold gentle, hang dry, low iron / Dry clean only"
+                      className="w-full rounded-xl border border-[#E2DAD0] bg-white px-3 py-2 text-sm"
+                    />
+                  </Field>
+
                   <Field label="Focus Hint (for Try-On extraction if worn by someone else)">
                     <input
                       type="text"
@@ -1222,6 +1534,13 @@ export function ClosetView({
           </div>
         </div>
       )}
+      <ZoomLightbox
+        open={Boolean(zoomTag)}
+        imagePath={zoomTag?.path ?? null}
+        title={zoomTag?.title ?? "Garment Tag"}
+        subtitle="Pinch or double-tap to read fine label print"
+        onClose={() => setZoomTag(null)}
+      />
     </div>
   );
 }

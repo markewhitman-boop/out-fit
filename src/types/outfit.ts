@@ -86,9 +86,11 @@ export interface Garment {
   brand: string | null;
   brand_confidence: BrandConfidence;
   fabric: string | null;
+  care_instructions: string | null;
   seasons: string[];
   occasions: string[];
   photo_path: string;
+  tag_photo_paths: string[];
   photo_source_type: PhotoSourceType;
   capture_hint: string | null;
   storage_location: string;
