@@ -66,6 +66,10 @@ export function PeopleSettingsView({
   // Storage & AI settings
   const [newLocation, setNewLocation] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
+  const [showPwForm, setShowPwForm] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwFeedback, setPwFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const primaryCameraRef = useRef<HTMLInputElement>(null);
   const primaryLibraryRef = useRef<HTMLInputElement>(null);
@@ -198,6 +202,32 @@ export function PeopleSettingsView({
       await onRefresh();
     } finally {
       setSavingSettings(false);
+    }
+  }
+
+  async function handleUpdatePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      setPwFeedback({ type: "err", text: "Password must be at least 6 characters." });
+      return;
+    }
+    setPwSaving(true);
+    setPwFeedback(null);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      setNewPassword("");
+      setPwFeedback({
+        type: "ok",
+        text: "Password updated! Use this password with your email to sign in on your iPhone Home Screen icon.",
+      });
+    } catch (err) {
+      setPwFeedback({
+        type: "err",
+        text: err instanceof Error ? err.message : "Could not update password",
+      });
+    } finally {
+      setPwSaving(false);
     }
   }
 
@@ -423,21 +453,73 @@ export function PeopleSettingsView({
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-3 border-t border-[#EFEAE2]">
-            <div className="min-w-0">
-              <div className="text-xs font-medium text-[#1C1917] truncate">{userEmail}</div>
-              <div className="text-[11px] text-[#8C8378]">
-                Connected to Supabase (`outfit` schema)
+          <div className="pt-3 border-t border-[#EFEAE2] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-[#1C1917] truncate">{userEmail}</div>
+                <div className="text-[11px] text-[#8C8378]">
+                  Connected to Supabase (`outfit` schema)
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPwForm((s) => !s);
+                    setPwFeedback(null);
+                  }}
+                  className="rounded-xl border border-[#E2DAD0] px-3 py-2 text-xs font-medium text-[#1C1917]"
+                >
+                  {showPwForm ? "Cancel" : "Set Password"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => supabase.auth.signOut()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2DAD0] px-3.5 py-2 text-xs font-medium text-[#6B645C] hover:text-[#1C1917]"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sign Out
+                </button>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => supabase.auth.signOut()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2DAD0] px-3.5 py-2 text-xs font-medium text-[#6B645C] hover:text-[#1C1917]"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Sign Out
-            </button>
+
+            {showPwForm && (
+              <form
+                onSubmit={handleUpdatePassword}
+                className="rounded-2xl border border-[#EFEAE2] bg-[#FAF8F5] p-3 space-y-2.5"
+              >
+                <p className="text-[11px] text-[#6B645C]">
+                  Set a password for <strong>{userEmail}</strong> so you can sign straight into the Out·Fit icon on your iPhone Home Screen without needing Magic Links.
+                </p>
+                <div className="flex gap-2">
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="New password (6+ chars)"
+                    className="flex-1 rounded-xl border border-[#E2DAD0] bg-white px-3 py-2 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    disabled={pwSaving}
+                    className="rounded-xl bg-[#1C1917] px-4 py-2 text-xs font-medium text-[#FAF8F5] disabled:opacity-50"
+                  >
+                    {pwSaving ? "Saving..." : "Save"}
+                  </button>
+                </div>
+                {pwFeedback && (
+                  <p
+                    className={`text-[11px] ${
+                      pwFeedback.type === "ok" ? "text-emerald-700" : "text-red-700"
+                    }`}
+                  >
+                    {pwFeedback.text}
+                  </p>
+                )}
+              </form>
+            )}
           </div>
         </section>
       </div>
