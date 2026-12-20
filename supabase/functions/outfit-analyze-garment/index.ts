@@ -1,12 +1,15 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {
   authenticateRequest,
-  callGeminiInteraction,
+  callGeminiWithFallback,
   corsHeaders,
   downloadStorageAsBase64,
   extractOutputText,
   jsonResponse,
+  parseJsonResponse,
 } from "../_shared/outfit.ts";
+
+const VISION_MODELS = ["gemini-4-neon", "gemini-helium", "gemini-3.5-flash-lite"];
 
 const VALID_CATEGORIES = new Set([
   "top",
@@ -228,34 +231,38 @@ Deno.serve(async (req: Request) => {
         : "EXISTING WARDROBE ITEMS: None yet (return empty array for wardrobe_match_ids and empty string for wardrobe_match_notes).",
     ].join("\n\n");
 
-    const interaction = await callGeminiInteraction({
-      model: "gemini-4-hydrogen",
-      store: false,
-      input: [
-        { type: "text", text: prompt },
-        { type: "image", mime_type: image.mime_type, data: image.data },
-      ],
-      response_format: {
-        type: "text",
-        mime_type: "application/json",
-        schema: ANALYSIS_SCHEMA,
-      },
-    });
+    const { interaction, modelUsed } = await callGeminiWithFallback(
+      VISION_MODELS,
+      (model) => ({
+        model,
+        store: false,
+        generation_config: { thinking_level: "low" },
+        input: [
+          { type: "text", text: prompt },
+          { type: "image", mime_type: image.mime_type, data: image.data },
+        ],
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: ANALYSIS_SCHEMA,
+        },
+      }),
+    );
 
     const rawText = extractOutputText(interaction);
     if (!rawText) {
-      return jsonResponse({ error: "Model returned empty analysis response" }, 502);
+      return jsonResponse({ error: `Model (${modelUsed}) returned empty analysis response` }, 502);
     }
 
-    const parsed = JSON.parse(rawText);
+    const parsed = parseJsonResponse(rawText);
 
-    const safeCategory = VALID_CATEGORIES.has(parsed.category) ? parsed.category : "other";
-    const safeFormality = VALID_FORMALITY.has(parsed.formality) ? parsed.formality : "casual";
-    const safeSourceType = VALID_SOURCE_TYPES.has(parsed.photo_source_type)
-      ? parsed.photo_source_type
+    const safeCategory = VALID_CATEGORIES.has(String(parsed.category)) ? String(parsed.category) : "other";
+    const safeFormality = VALID_FORMALITY.has(String(parsed.formality)) ? String(parsed.formality) : "casual";
+    const safeSourceType = VALID_SOURCE_TYPES.has(String(parsed.photo_source_type))
+      ? String(parsed.photo_source_type)
       : garment.photo_source_type || "hanger";
-    const safeBrandConfidence = VALID_BRAND_CONFIDENCE.has(parsed.brand_confidence)
-      ? parsed.brand_confidence
+    const safeBrandConfidence = VALID_BRAND_CONFIDENCE.has(String(parsed.brand_confidence))
+      ? String(parsed.brand_confidence)
       : "unknown";
     const safeMatchIds = Array.isArray(parsed.wardrobe_match_ids)
       ? parsed.wardrobe_match_ids.filter((id: string) => validOtherIds.has(id)).slice(0, 5)
@@ -268,29 +275,29 @@ Deno.serve(async (req: Request) => {
     const updatePayload = {
       title: String(parsed.title || garment.title || "Untitled Garment").slice(0, 140),
       category: safeCategory,
-      subcategory: parsed.subcategory || null,
-      primary_color: parsed.primary_color || null,
+      subcategory: (parsed.subcategory as string) || null,
+      primary_color: (parsed.primary_color as string) || null,
       secondary_colors: Array.isArray(parsed.secondary_colors) ? parsed.secondary_colors.slice(0, 6) : [],
       color_hex: hex,
-      pattern: parsed.pattern || null,
+      pattern: (parsed.pattern as string) || null,
       style_tags: Array.isArray(parsed.style_tags) ? parsed.style_tags.slice(0, 8) : [],
       formality: safeFormality,
-      fit: parsed.fit || null,
-      brand: garment.brand_confidence === "user_verified" ? garment.brand : (parsed.brand || null),
+      fit: (parsed.fit as string) || null,
+      brand: garment.brand_confidence === "user_verified" ? garment.brand : ((parsed.brand as string) || null),
       brand_confidence:
         garment.brand_confidence === "user_verified" ? "user_verified" : safeBrandConfidence,
-      fabric: parsed.fabric || null,
+      fabric: (parsed.fabric as string) || null,
       seasons: Array.isArray(parsed.seasons) && parsed.seasons.length > 0
         ? parsed.seasons
         : ["spring", "summer", "fall", "winter"],
       occasions: Array.isArray(parsed.occasions) ? parsed.occasions.slice(0, 8) : [],
       photo_source_type: safeSourceType,
       capture_hint: hintText || null,
-      best_pairings_general: parsed.best_pairings_general || null,
+      best_pairings_general: (parsed.best_pairings_general as string) || null,
       wardrobe_match_ids: safeMatchIds,
-      wardrobe_match_notes: parsed.wardrobe_match_notes || null,
-      ai_summary: parsed.ai_summary || null,
-      ai_raw: parsed,
+      wardrobe_match_notes: (parsed.wardrobe_match_notes as string) || null,
+      ai_summary: (parsed.ai_summary as string) || null,
+      ai_raw: { ...parsed, _model_used: modelUsed },
       analyzed_at: new Date().toISOString(),
     };
 

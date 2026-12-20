@@ -1,11 +1,14 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {
   authenticateRequest,
-  callGeminiInteraction,
+  callGeminiWithFallback,
   corsHeaders,
   extractOutputText,
   jsonResponse,
+  parseJsonResponse,
 } from "../_shared/outfit.ts";
+
+const STYLIST_MODELS = ["gemini-4-neon", "gemini-helium", "gemini-3.5-flash-lite"];
 
 const RECOMMEND_SCHEMA = {
   type: "object",
@@ -188,23 +191,27 @@ Deno.serve(async (req: Request) => {
       .filter(Boolean)
       .join("\n\n");
 
-    const interaction = await callGeminiInteraction({
-      model: "gemini-4-hydrogen",
-      store: false,
-      input: [{ type: "text", text: prompt }],
-      response_format: {
-        type: "text",
-        mime_type: "application/json",
-        schema: RECOMMEND_SCHEMA,
-      },
-    });
+    const { interaction, modelUsed } = await callGeminiWithFallback(
+      STYLIST_MODELS,
+      (model) => ({
+        model,
+        store: false,
+        generation_config: { thinking_level: "low" },
+        input: [{ type: "text", text: prompt }],
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: RECOMMEND_SCHEMA,
+        },
+      }),
+    );
 
     const rawText = extractOutputText(interaction);
     if (!rawText) {
-      return jsonResponse({ error: "Stylist returned empty response" }, 502);
+      return jsonResponse({ error: `Stylist (${modelUsed}) returned empty response` }, 502);
     }
 
-    const parsed = JSON.parse(rawText);
+    const parsed = parseJsonResponse(rawText);
     const cleanedOutfits = (Array.isArray(parsed.outfits) ? parsed.outfits : [])
       .map((o: Record<string, unknown>) => {
         const ids = Array.isArray(o.garment_ids)

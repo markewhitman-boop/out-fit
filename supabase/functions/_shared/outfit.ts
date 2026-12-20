@@ -142,17 +142,48 @@ export async function callGeminiInteraction(
         parsed?.error?.message ??
         (parsed as Record<string, unknown>)?.message ??
         text.slice(0, 400);
-      throw new Error(`Gemini API error (${res.status}): ${msg}`);
+      console.error(`[gemini] HTTP ${res.status} on model=${payload.model}: ${msg}`);
+      throw new Error(`Gemini API error (${res.status}) [${payload.model}]: ${msg}`);
     }
 
     if (parsed.status === "failed") {
-      throw new Error(`Gemini interaction failed: ${parsed.error?.message ?? "unknown reason"}`);
+      const msg = parsed.error?.message ?? "unknown reason";
+      console.error(`[gemini] Interaction failed on model=${payload.model}: ${msg}`);
+      throw new Error(`Gemini interaction failed [${payload.model}]: ${msg}`);
     }
 
     return parsed;
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function callGeminiWithFallback(
+  models: string[],
+  buildPayload: (model: string) => Record<string, unknown>,
+  timeoutMs = 120_000,
+): Promise<{ interaction: GeminiInteractionResponse; modelUsed: string }> {
+  const errors: string[] = [];
+  for (const model of models) {
+    try {
+      const interaction = await callGeminiInteraction(buildPayload(model), timeoutMs);
+      return { interaction, modelUsed: model };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      errors.push(`${model}: ${msg}`);
+      console.error(`[gemini] Fallback after failure on ${model}: ${msg}`);
+    }
+  }
+  throw new Error(errors.join(" | "));
+}
+
+export function parseJsonResponse(raw: string): Record<string, unknown> {
+  const cleaned = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  return JSON.parse(cleaned);
 }
 
 export function extractOutputText(interaction: GeminiInteractionResponse): string {

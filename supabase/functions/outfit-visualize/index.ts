@@ -267,34 +267,61 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    const requestBody: Record<string, unknown> = {
-      model,
-      store: true,
-      input: inputParts,
-      response_modalities: ["text", "image"],
-      generation_config: {
-        thinking_level: "high",
-      },
-      response_format:
-        model === "gemini-nano-banana-3"
-          ? {
-              type: "image",
-              aspect_ratio: "3:4",
-              image_size: imageSize,
-              mime_type: "image/jpeg",
-            }
-          : {
-              type: "image",
-              aspect_ratio: "3:4",
-              image_size: imageSize,
-            },
+    const buildVisualizePayload = (targetModel: string): Record<string, unknown> => {
+      const reqBody: Record<string, unknown> = {
+        model: targetModel,
+        store: true,
+        input: inputParts,
+        response_modalities: ["text", "image"],
+        generation_config: {
+          thinking_level: "high",
+        },
+        response_format:
+          targetModel === "gemini-nano-banana-3"
+            ? {
+                type: "image",
+                aspect_ratio: "3:4",
+                image_size: imageSize,
+                mime_type: "image/jpeg",
+              }
+            : {
+                type: "image",
+                aspect_ratio: "3:4",
+                image_size: imageSize,
+              },
+      };
+      if (usePreviousInteractionId && targetModel === model) {
+        reqBody.previous_interaction_id = usePreviousInteractionId;
+      }
+      return reqBody;
     };
 
-    if (usePreviousInteractionId) {
-      requestBody.previous_interaction_id = usePreviousInteractionId;
-    }
+    const candidateModels =
+      usePreviousInteractionId
+        ? [model]
+        : [
+            model,
+            model === "gemini-nano-banana-3" ? "gemini-nano-banana-2.1" : "gemini-nano-banana-3",
+            "gemini-3-pro-image",
+          ];
 
-    const interaction = await callGeminiInteraction(requestBody, 145_000);
+    let interaction;
+    let effectiveModel = model;
+    const vizErrors: string[] = [];
+    for (const candidate of candidateModels) {
+      try {
+        interaction = await callGeminiInteraction(buildVisualizePayload(candidate), 145_000);
+        effectiveModel = candidate;
+        break;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        vizErrors.push(`${candidate}: ${msg}`);
+        console.error(`[outfit-visualize] Failed on ${candidate}: ${msg}`);
+      }
+    }
+    if (!interaction) {
+      throw new Error(vizErrors.join(" | "));
+    }
     const outImage = extractOutputImage(interaction);
     const modelNotes = extractOutputText(interaction);
 
@@ -335,7 +362,7 @@ Deno.serve(async (req: Request) => {
         person_id: personId,
         garment_ids: orderedGarments.map((g) => g.id),
         image_path: imagePath,
-        model_used: model,
+        model_used: effectiveModel,
         image_size: imageSize,
         gemini_interaction_id: interaction.id ?? null,
         parent_render_id: parentRender?.id ?? null,
