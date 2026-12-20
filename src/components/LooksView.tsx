@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { Heart, MapPin, Sparkles, Wand2, Archive, Calendar } from "lucide-react";
+import { Heart, MapPin, Sparkles, Wand2, Archive, Calendar, ZoomIn } from "lucide-react";
 import type { Garment, Outfit, OutfitRender, Person } from "../types/outfit";
 import { supabase } from "../lib/supabase";
 import { MediaImage } from "./MediaImage";
+import { ZoomLightbox } from "./ZoomLightbox";
 
 interface LooksViewProps {
   outfits: Outfit[];
@@ -23,6 +24,7 @@ export function LooksView({
 }: LooksViewProps) {
   const [filterPerson, setFilterPerson] = useState<string>("all");
   const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [zoomTarget, setZoomTarget] = useState<{ path: string; title: string; subtitle: string } | null>(null);
 
   const garmentById = useMemo(() => new Map(garments.map((g) => [g.id, g])), [garments]);
   const personById = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
@@ -131,11 +133,27 @@ export function LooksView({
                 >
                   <div className="relative aspect-[3/4] bg-[#F3EFE8]">
                     {cover ? (
-                      <MediaImage
-                        path={cover.image_path}
-                        alt={o.title}
-                        className="h-full w-full object-cover"
-                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomTarget({
+                            path: cover.image_path,
+                            title: o.title,
+                            subtitle: `${cover.camera_angle || "Front (0°)"} · ${o.occasion}`,
+                          })
+                        }
+                        className="h-full w-full block cursor-zoom-in"
+                        aria-label={`Zoom ${o.title}`}
+                      >
+                        <MediaImage
+                          path={cover.image_path}
+                          alt={o.title}
+                          className="h-full w-full object-cover"
+                        />
+                        <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-[#1C1917]/75 px-2.5 py-1 text-[10px] font-medium text-white backdrop-blur-xs">
+                          <ZoomIn className="h-3 w-3" /> Zoom
+                        </span>
+                      </button>
                     ) : pieces[0] ? (
                       <MediaImage
                         path={pieces[0].photo_path}
@@ -220,6 +238,14 @@ export function LooksView({
           </div>
         )}
       </div>
+
+      <ZoomLightbox
+        open={Boolean(zoomTarget)}
+        imagePath={zoomTarget?.path ?? null}
+        title={zoomTarget?.title ?? ""}
+        subtitle={zoomTarget?.subtitle}
+        onClose={() => setZoomTarget(null)}
+      />
     </div>
   );
 }

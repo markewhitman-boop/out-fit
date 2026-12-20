@@ -17,9 +17,14 @@ import {
   MapPin,
   Search,
   Layers,
+  ZoomIn,
+  RotateCw,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import {
   BACKGROUND_PRESETS,
+  CAMERA_ANGLES,
   FIT_PRESETS,
   FRAMING_PRESETS,
   LIGHTING_PRESETS,
@@ -36,6 +41,7 @@ import {
 import { getSignedMediaUrl, invokeOutfitFunction, supabase } from "../lib/supabase";
 import { shareOrDownloadImage } from "../lib/imageUtils";
 import { MediaImage } from "./MediaImage";
+import { ZoomLightbox } from "./ZoomLightbox";
 
 export interface StudioSeed {
   outfit?: Outfit;
@@ -107,9 +113,11 @@ export function StudioView({
   const [stylingOptions, setStylingOptions] = useState<string[]>([]);
   const [background, setBackground] = useState(BACKGROUND_PRESETS[0]);
   const [framing, setFraming] = useState(FRAMING_PRESETS[0]);
+  const [cameraAngle, setCameraAngle] = useState<string>(CAMERA_ANGLES[0].id);
   const [customInstruction, setCustomInstruction] = useState("");
   const [modelId, setModelId] = useState<ImageModelId>(defaultModel);
   const [imageSize, setImageSize] = useState<ImageSizeId>(defaultSize);
+  const [zoomOpen, setZoomOpen] = useState(false);
 
   // Render state
   const [rendering, setRendering] = useState(false);
@@ -191,6 +199,39 @@ export function StudioView({
     return sessionRenders.find((r) => r.id === activeRenderId) ?? sessionRenders[0] ?? null;
   }, [activeRenderId, sessionRenders]);
 
+  // Map each orbital angle to its latest render in this session for instant rotation
+  const renderByAngle = useMemo(() => {
+    const map = new Map<string, OutfitRender>();
+    for (const r of sessionRenders) {
+      const ang = r.camera_angle || CAMERA_ANGLES[0].id;
+      if (!map.has(ang)) map.set(ang, r);
+    }
+    return map;
+  }, [sessionRenders]);
+
+  const generatedAngleList = useMemo(
+    () =>
+      CAMERA_ANGLES.filter((a) => renderByAngle.has(a.id)).map((a) => ({
+        id: a.id,
+        label: a.short,
+        render: renderByAngle.get(a.id)!,
+      })),
+    [renderByAngle],
+  );
+
+  function stepAngle(direction: -1 | 1) {
+    if (generatedAngleList.length < 2 || !activeRender) return;
+    const currentAngle = activeRender.camera_angle || CAMERA_ANGLES[0].id;
+    const idx = generatedAngleList.findIndex((a) => a.id === currentAngle);
+    const nextIdx =
+      idx === -1
+        ? 0
+        : (idx + direction + generatedAngleList.length) % generatedAngleList.length;
+    const next = generatedAngleList[nextIdx];
+    setActiveRenderId(next.render.id);
+    setCameraAngle(next.id);
+  }
+
   function toggleGarment(id: string) {
     setSelectedGarmentIds((prev) => {
       if (prev.includes(id)) return prev.filter((x) => x !== id);
@@ -258,7 +299,7 @@ export function StudioView({
     setSaveFeedback(null);
   }
 
-  async function handleRender(refineExisting: boolean) {
+  async function handleRender(refineExisting: boolean, targetAngle?: string) {
     if (!selectedPerson) {
       setRenderError("Add and select a person with a reference photo first.");
       return;
@@ -272,14 +313,25 @@ export function StudioView({
       return;
     }
 
+    const effectiveAngle = targetAngle || cameraAngle || CAMERA_ANGLES[0].id;
+    if (targetAngle) setCameraAngle(targetAngle);
+
     setRendering(true);
     setRenderError(null);
     setSaveFeedback(null);
     setRenderModeLabel(
-      refineExisting
-        ? "Refining lighting, fit & styling on previous render..."
-        : `Dressing ${selectedPerson.name} with ${modelId === "gemini-nano-banana-3" ? "Nano Banana 3" : "Nano Banana 2.1"}...`,
+      targetAngle
+        ? `Rotating view to ${targetAngle}...`
+        : refineExisting
+          ? "Refining lighting, fit & styling on previous render..."
+          : `Dressing ${selectedPerson.name} with ${modelId === "gemini-nano-banana-3" ? "Nano Banana 3" : "Nano Banana 2.1"}...`,
     );
+
+    // For angle rotations, anchor on the Front render (if available) to prevent drift across turns
+    const anchorRender =
+      targetAngle && renderByAngle.get(CAMERA_ANGLES[0].id)
+        ? renderByAngle.get(CAMERA_ANGLES[0].id)!
+        : activeRender;
 
     try {
       const res = await invokeOutfitFunction<{
@@ -291,13 +343,14 @@ export function StudioView({
         outfit_id: activeOutfitId,
         model: modelId,
         image_size: imageSize,
+        camera_angle: effectiveAngle,
         lighting_preset: lighting,
         fit_preset: fitPreset,
         styling_options: stylingOptions,
         background_preset: background,
         framing_preset: framing,
         custom_instruction: customInstruction.trim(),
-        refine_render_id: refineExisting && activeRender ? activeRender.id : null,
+        refine_render_id: refineExisting && anchorRender ? anchorRender.id : null,
       });
 
       if (res.render) {
@@ -868,6 +921,23 @@ export function StudioView({
                         ))}
                       </select>
                     </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-medium text-[#6B645C] mb-1">
+                        Camera Angle
+                      </label>
+                      <select
+                        value={cameraAngle}
+                        onChange={(e) => setCameraAngle(e.target.value)}
+                        className="w-full rounded-xl border border-[#E2DAD0] bg-[#FAF8F5] px-3 py-2 text-xs text-[#1C1917]"
+                      >
+                        {CAMERA_ANGLES.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.id}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
 
                   {/* Styling Details multi-select pills */}
@@ -1008,11 +1078,63 @@ export function StudioView({
                     </p>
                   </div>
                 ) : activeRender ? (
-                  <MediaImage
-                    path={activeRender.image_path}
-                    alt={outfitTitle}
-                    className="h-full w-full object-cover"
-                  />
+                  <div className="relative h-full w-full group">
+                    <button
+                      type="button"
+                      onClick={() => setZoomOpen(true)}
+                      aria-label="Zoom in on render"
+                      className="h-full w-full block cursor-zoom-in"
+                    >
+                      <MediaImage
+                        path={activeRender.image_path}
+                        alt={outfitTitle}
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+
+                    {/* Active angle pill */}
+                    <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-[#1C1917]/75 px-2.5 py-1 text-[10px] font-medium text-[#FAF8F5] backdrop-blur-xs">
+                      {activeRender.camera_angle || "Front (0°)"}
+                    </span>
+
+                    {/* Zoom In button */}
+                    <button
+                      type="button"
+                      onClick={() => setZoomOpen(true)}
+                      className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-[#1C1917]/80 px-3 py-1.5 text-[11px] font-medium text-[#FAF8F5] backdrop-blur-xs shadow-sm active:scale-95 transition"
+                    >
+                      <ZoomIn className="h-3.5 w-3.5" />
+                      Zoom
+                    </button>
+
+                    {/* Left / Right quick spin arrows when 2+ angles exist */}
+                    {generatedAngleList.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            stepAngle(-1);
+                          }}
+                          aria-label="Previous angle"
+                          className="absolute left-2.5 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1917]/65 text-white backdrop-blur-xs active:scale-95"
+                        >
+                          <ChevronLeft className="h-5 w-5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            stepAngle(1);
+                          }}
+                          aria-label="Next angle"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-[#1C1917]/65 text-white backdrop-blur-xs active:scale-95"
+                        >
+                          <ChevronRight className="h-5 w-5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 ) : selectedPerson?.primary_photo_path ? (
                   <div className="relative h-full w-full">
                     <MediaImage
@@ -1041,7 +1163,54 @@ export function StudioView({
 
               {/* Render Action Bar */}
               {activeRender && (
-                <div className="space-y-2.5">
+                <div className="space-y-3">
+                  {/* Rotate / Multi-Angle Orbit Bar */}
+                  <div className="rounded-2xl border border-[#EFEAE2] bg-[#FAF8F5] p-2.5 space-y-2">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="flex items-center gap-1.5 font-semibold text-[#1C1917]">
+                        <RotateCw className="h-3.5 w-3.5 text-[#9A4A24]" />
+                        Rotate / View Angles
+                      </span>
+                      <span className="text-[10px] text-[#8C8378]">
+                        Tap any angle to view or generate
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                      {CAMERA_ANGLES.map((ang) => {
+                        const existing = renderByAngle.get(ang.id);
+                        const isCurrent =
+                          (activeRender.camera_angle || CAMERA_ANGLES[0].id) === ang.id;
+                        return (
+                          <button
+                            key={ang.id}
+                            type="button"
+                            disabled={rendering}
+                            onClick={() => {
+                              if (existing) {
+                                setActiveRenderId(existing.id);
+                                setCameraAngle(ang.id);
+                              } else {
+                                handleRender(true, ang.id);
+                              }
+                            }}
+                            className={`flex items-center justify-center gap-1 rounded-xl py-2 px-2 text-[11px] font-medium border transition disabled:opacity-50 ${
+                              isCurrent
+                                ? "border-[#9A4A24] bg-[#9A4A24] text-white"
+                                : existing
+                                  ? "border-[#1C1917]/25 bg-white text-[#1C1917]"
+                                  : "border-dashed border-[#D6CEC2] bg-white/60 text-[#6B645C] hover:bg-white"
+                            }`}
+                          >
+                            {existing && !isCurrent && (
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#9A4A24]" />
+                            )}
+                            <span>{ang.short}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[#6B645C]">
                     <span className="rounded-full bg-[#FAF8F5] border border-[#E8E2D9] px-2.5 py-0.5">
                       {activeRender.lighting_preset}
@@ -1094,6 +1263,7 @@ export function StudioView({
                           type="button"
                           onClick={() => {
                             setActiveRenderId(r.id);
+                            if (r.camera_angle) setCameraAngle(r.camera_angle);
                             if (r.lighting_preset) setLighting(r.lighting_preset);
                             if (r.fit_preset) setFitPreset(r.fit_preset);
                             if (r.background_preset) setBackground(r.background_preset);
@@ -1110,7 +1280,7 @@ export function StudioView({
                             className="h-full w-full object-cover"
                           />
                           <span className="absolute bottom-1 right-1 rounded bg-black/65 px-1 text-[9px] text-white">
-                            v{sessionRenders.length - i}
+                            {CAMERA_ANGLES.find((a) => a.id === r.camera_angle)?.short || `v${sessionRenders.length - i}`}
                           </span>
                         </button>
                       );
@@ -1122,6 +1292,28 @@ export function StudioView({
           </div>
         </div>
       </div>
+
+      {/* Full-Screen Pinch-to-Zoom Lightbox */}
+      <ZoomLightbox
+        open={zoomOpen}
+        imagePath={activeRender?.image_path ?? null}
+        title={outfitTitle}
+        subtitle={`${activeRender?.camera_angle || "Front (0°)"} · ${activeRender?.lighting_preset || lighting} · ${activeRender?.fit_preset || fitPreset}`}
+        angles={generatedAngleList.map((a) => ({
+          id: a.id,
+          label: a.label,
+          imagePath: a.render.image_path,
+        }))}
+        activeAngleId={activeRender?.camera_angle || CAMERA_ANGLES[0].id}
+        onSelectAngle={(angleId) => {
+          const found = renderByAngle.get(angleId);
+          if (found) {
+            setActiveRenderId(found.id);
+            setCameraAngle(angleId);
+          }
+        }}
+        onClose={() => setZoomOpen(false)}
+      />
 
       {/* Wardrobe Picker Modal */}
       {pickerOpen && (

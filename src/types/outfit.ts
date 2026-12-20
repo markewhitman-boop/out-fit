@@ -139,6 +139,7 @@ export interface OutfitRender {
   image_size: string;
   gemini_interaction_id: string | null;
   parent_render_id: string | null;
+  camera_angle: string | null;
   lighting_preset: string | null;
   fit_preset: string | null;
   styling_options: string[];
@@ -262,3 +263,12 @@ export const BACKGROUND_PRESETS = [
 ];
 
 export const FRAMING_PRESETS = ["Full Body", "Three-Quarter (Knees Up)", "Upper Body"];
+
+export const CAMERA_ANGLES = [
+  { id: "Front (0°)", short: "Front", deg: 0 },
+  { id: "3/4 Right (45° R)", short: "45° R", deg: 45 },
+  { id: "Right Profile (90° R)", short: "90° R", deg: 90 },
+  { id: "Back View (180°)", short: "Back", deg: 180 },
+  { id: "Left Profile (90° L)", short: "90° L", deg: 270 },
+  { id: "3/4 Left (45° L)", short: "45° L", deg: 315 },
+] as const;

@@ -29,6 +29,23 @@ function sourceExtractionNote(sourceType: string | null, captureHint: string | n
   }
 }
 
+function angleDirective(cameraAngle: string): string {
+  switch (cameraAngle) {
+    case "3/4 Right (45° R)":
+      return "CAMERA ANGLE — 3/4 RIGHT VIEW (45°): Show the subject turned 45 degrees so their right side and shoulder are closer to the camera while their face remains clearly recognizable in a natural three-quarter turn. Show realistic side-chest drape, sleeve contour, lapel angle, and trouser profile.";
+    case "Right Profile (90° R)":
+      return "CAMERA ANGLE — RIGHT SIDE PROFILE (90°): Orbit the camera 90 degrees to the subject's right side for a clean full side-profile view. Keep the exact same person, hair profile, posture, outfit, lighting, and setting. Clearly show sleeve length, jacket/shirt hang front-to-back, trouser silhouette, and shoe profile.";
+    case "Back View (180°)":
+      return "CAMERA ANGLE — FULL BACK VIEW (180°): Orbit the camera 180 degrees directly behind the subject to show the complete rear view of the exact same person wearing the exact same outfit in the exact same room/setting and lighting. Accurately render the back of the head/hair, shoulder yoke, collar/back seams, jacket vents or shirttail hem, trouser seat/pockets/hems, and heels of shoes.";
+    case "Left Profile (90° L)":
+      return "CAMERA ANGLE — LEFT SIDE PROFILE (90°): Orbit the camera 90 degrees to the subject's left side for a clean full side-profile view. Keep the exact same person, hair profile, posture, outfit, lighting, and setting. Clearly show sleeve length, front-to-back garment drape, trouser silhouette, and shoe profile.";
+    case "3/4 Left (45° L)":
+      return "CAMERA ANGLE — 3/4 LEFT VIEW (45°): Show the subject turned 45 degrees so their left side and shoulder are closer to the camera while their face remains clearly recognizable in a natural three-quarter turn. Show realistic side-chest drape, sleeve contour, lapel angle, and trouser profile.";
+    default:
+      return "CAMERA ANGLE — FRONT VIEW (0°): Natural straight-on front view facing the camera.";
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -57,6 +74,7 @@ Deno.serve(async (req: Request) => {
       : [];
     const backgroundPreset = String(body?.background_preset || "Keep Original Background");
     const framingPreset = String(body?.framing_preset || "Full Body");
+    const cameraAngle = String(body?.camera_angle || "Front (0°)");
     const customInstruction = String(body?.custom_instruction || "").trim();
 
     if (!personId) {
@@ -152,8 +170,10 @@ Deno.serve(async (req: Request) => {
         .join("\n");
 
       const refinePrompt = [
-        "Refine the previous virtual try-on photograph while STRICTLY preserving the exact same person's identity, facial features, hair, skin tone, body proportions, and photorealistic camera look.",
-        "Apply these updated styling, lighting, fit, and composition settings:",
+        "Refine the previous virtual try-on photograph while STRICTLY preserving the exact same person's identity, facial features, hair, skin tone, body proportions, exact garments, fabric textures, and photorealistic camera look.",
+        angleDirective(cameraAngle),
+        "Apply these styling, lighting, fit, and composition settings:",
+        `- Camera Angle: ${cameraAngle}`,
         `- Lighting: ${lightingPreset}`,
         `- Fit & Drape: ${fitPreset}`,
         `- Styling Details: ${stylingOptions.length > 0 ? stylingOptions.join(", ") : "Natural styling"}`,
@@ -162,7 +182,7 @@ Deno.serve(async (req: Request) => {
         customInstruction ? `- Specific User Refinement Request: ${customInstruction}` : "",
         `Active outfit pieces to be visibly worn:\n${fullGarmentSummary}`,
         addedDescriptions.length > 0 ? addedDescriptions.join("\n") : "",
-        "Ensure natural fabric folds, accurate shadows matching the requested lighting, clean seams, and zero artificial collage artifacts. Output a single ultra-realistic photograph.",
+        "Ensure natural fabric folds, accurate shadows matching the requested lighting, consistent room/background perspective for this camera angle, clean seams, and zero artificial collage artifacts. Output a single ultra-realistic photograph.",
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -235,6 +255,7 @@ Deno.serve(async (req: Request) => {
         "3. PHYSICAL REALISM: Render true-to-life garment layering (e.g., shirt collar and cuffs interacting realistically with outerwear/sweaters), natural fabric gravity, soft creases at elbows/waist/knees, realistic waist tucking, and consistent contact shadows.",
         "4. UNSPECIFIED SLOTS: If the user selected only partial clothing (for example, only a jacket or only a top without pants/shoes), pair it seamlessly with understated neutral basics (or retain the person's existing lower/upper clothing from Image 1) so the photo looks completely natural.",
         "5. PHOTOGRAPHY & STYLING CONTROLS:",
+        `   - ${angleDirective(cameraAngle)}`,
         `   - Lighting: ${lightingPreset}`,
         `   - Fit & Drape: ${fitPreset}`,
         `   - Styling Details: ${stylingOptions.length > 0 ? stylingOptions.join(", ") : "Natural relaxed styling"}`,
@@ -366,6 +387,7 @@ Deno.serve(async (req: Request) => {
         image_size: imageSize,
         gemini_interaction_id: interaction.id ?? null,
         parent_render_id: parentRender?.id ?? null,
+        camera_angle: cameraAngle,
         lighting_preset: lightingPreset,
         fit_preset: fitPreset,
         styling_options: stylingOptions,
