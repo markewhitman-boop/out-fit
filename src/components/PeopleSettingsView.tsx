@@ -21,7 +21,7 @@ import {
   type Person,
   type UserProfile,
 } from "../types/outfit";
-import { MEDIA_BUCKET, clearSignedUrlCache, supabase } from "../lib/supabase";
+import { clearSignedUrlCache, supabase, uploadOutfitMedia } from "../lib/supabase";
 import { prepareUploadImage } from "../lib/imageUtils";
 import { MediaImage } from "./MediaImage";
 
@@ -122,24 +122,30 @@ export function PeopleSettingsView({
 
       if (primaryFile) {
         const prepared = await prepareUploadImage(primaryFile, 1600, 0.9);
-        const path = `${userId}/people/${personId}/primary-${crypto.randomUUID()}.${prepared.ext}`;
-        const { error: upErr } = await supabase.storage
-          .from(MEDIA_BUCKET)
-          .upload(path, prepared.blob, { contentType: prepared.contentType });
-        if (upErr) throw upErr;
+        const uploaded = await uploadOutfitMedia({
+          blob: prepared.blob,
+          contentType: prepared.contentType,
+          ext: prepared.ext,
+          folder: "people",
+          entityId: personId,
+          prefix: "primary",
+        });
         if (primaryPath) clearSignedUrlCache(primaryPath);
-        primaryPath = path;
+        primaryPath = uploaded.path;
       }
 
       if (secondaryFile) {
         const prepared = await prepareUploadImage(secondaryFile, 1600, 0.9);
-        const path = `${userId}/people/${personId}/secondary-${crypto.randomUUID()}.${prepared.ext}`;
-        const { error: upErr } = await supabase.storage
-          .from(MEDIA_BUCKET)
-          .upload(path, prepared.blob, { contentType: prepared.contentType });
-        if (upErr) throw upErr;
+        const uploaded = await uploadOutfitMedia({
+          blob: prepared.blob,
+          contentType: prepared.contentType,
+          ext: prepared.ext,
+          folder: "people",
+          entityId: personId,
+          prefix: "secondary",
+        });
         if (secondaryPath) clearSignedUrlCache(secondaryPath);
-        secondaryPath = path;
+        secondaryPath = uploaded.path;
       }
 
       if (isDefault) {

@@ -30,7 +30,7 @@ import {
   type Person,
   type PhotoSourceType,
 } from "../types/outfit";
-import { MEDIA_BUCKET, invokeOutfitFunction, supabase } from "../lib/supabase";
+import { invokeOutfitFunction, supabase, uploadOutfitMedia } from "../lib/supabase";
 import { prepareUploadImage } from "../lib/imageUtils";
 import { MediaImage } from "./MediaImage";
 
@@ -165,16 +165,16 @@ export function ClosetView({
       setUploadStage("Optimizing photo...");
       const prepared = await prepareUploadImage(selectedFile, 1600, 0.88);
       const garmentId = crypto.randomUUID();
-      const photoPath = `${userId}/garments/${garmentId}/${crypto.randomUUID()}.${prepared.ext}`;
 
       setUploadStage("Uploading to private storage...");
-      const { error: upErr } = await supabase.storage
-        .from(MEDIA_BUCKET)
-        .upload(photoPath, prepared.blob, {
-          contentType: prepared.contentType,
-          upsert: false,
-        });
-      if (upErr) throw upErr;
+      const uploaded = await uploadOutfitMedia({
+        blob: prepared.blob,
+        contentType: prepared.contentType,
+        ext: prepared.ext,
+        folder: "garments",
+        entityId: garmentId,
+      });
+      const photoPath = uploaded.path;
 
       setUploadStage("Saving wardrobe record...");
       const { error: insErr } = await supabase.from("garments").insert({

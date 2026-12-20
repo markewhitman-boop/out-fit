@@ -20,6 +20,7 @@
    - Garment photos explicitly carry `photo_source_type` (`hanger`, `flat_lay`, `worn_by_other`, `mannequin`, `product`) plus optional `capture_hint`, instructing Nano Banana 3 to strip away hangers or another person's body/clothing.
 3. **Edge Function JWT verification (`--no-verify-jwt` + explicit `auth.getUser()`):** Matches the working pattern on `noahmore-memory` so `sb_publishable_*` keys and user sessions authenticate reliably without gateway JWT mismatch errors.
 4. **Archive, never delete:** Garments, people, and saved looks use soft-archiving (`availability = 'archived'` or `archived = true`) to protect wardrobe history.
+5. **Server-side media upload via `outfit-upload-media` Edge Function:** On the shared `noahmore-memory` project, another app's `storage.objects` `INSERT` policy (`northstar_private_objects_owner_insert_aal2`) references `archive_noahmore.source_registrations` inline, causing Postgres to reject direct browser `authenticated` storage inserts with `permission denied for table source_registrations`. Routing Out-Fit photo uploads through `outfit-upload-media` verifies the user's JWT, enforces `${user.id}/{folder}/{entity_id}/...` ownership and image MIME/size limits, and writes cleanly via `service_role` without touching Northstar's schema or policies.
 
 ## Supabase Dashboard Settings Checklist
 

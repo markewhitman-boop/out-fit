@@ -49,6 +49,67 @@ export function clearSignedUrlCache(path?: string) {
   else signedUrlCache.clear();
 }
 
+export async function uploadOutfitMedia(params: {
+  blob: Blob;
+  contentType: string;
+  ext: string;
+  folder: "people" | "garments";
+  entityId: string;
+  prefix?: string;
+}): Promise<{ path: string; signedUrl: string | null }> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
+  if (!session?.access_token) {
+    throw new Error("Please sign in first to upload photos.");
+  }
+
+  const form = new FormData();
+  form.append(
+    "file",
+    new File([params.blob], `upload.${params.ext}`, { type: params.contentType }),
+  );
+  form.append("folder", params.folder);
+  form.append("entity_id", params.entityId);
+  if (params.prefix) form.append("prefix", params.prefix);
+
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/outfit-upload-media`, {
+    method: "POST",
+    headers: {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      Authorization: `Bearer ${session.access_token}`,
+    },
+    body: form,
+  });
+
+  const text = await res.text();
+  let json: Record<string, unknown>;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error(`Upload failed (${res.status})`);
+  }
+
+  if (!res.ok || typeof json.path !== "string") {
+    const msg =
+      (typeof json.error === "string" && json.error) ||
+      (typeof json.message === "string" && json.message) ||
+      `Upload failed (${res.status})`;
+    throw new Error(msg);
+  }
+
+  const signedUrl = typeof json.signed_url === "string" ? json.signed_url : null;
+  if (signedUrl) {
+    signedUrlCache.set(json.path, {
+      url: signedUrl,
+      expiresAt: Date.now() + 55 * 60 * 1000,
+    });
+  }
+
+  return { path: json.path, signedUrl };
+}
+
 export async function invokeOutfitFunction<T = Record<string, unknown>>(
   functionName: "outfit-analyze-garment" | "outfit-recommend" | "outfit-visualize",
   payload: Record<string, unknown>,
